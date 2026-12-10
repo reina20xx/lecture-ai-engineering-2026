@@ -90,16 +90,16 @@ Bedrock response: {"output": {"message": {"content": [{"text": "私はさまざ�
 - 変更の前後の結果（同じ質問での違い）：未確認（同じ質問での比較は未実施）。apply 後の API は未認証で HTTP 401。Lambda の `live` エイリアスはバージョン 1 を指し、追加の振り分け設定はなし
 - 戻し方と、戻した結果：`temperature` を `0.7` に戻し、`Plan: 0 to add, 2 to change, 0 to destroy.` を確認してapply。Lambda version 2を基準版として発行し、`live` を向けた
 
-### 発展1 の記録
-
 <!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
 
-- 接続先と、使ったモデル：
-- API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
-- 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+### 発展1 の記録
+
+- 接続先と、使ったモデル：Gemini API `POST /v1beta/models/gemini-3.5-flash-lite:generateContent`、`gemini-3.5-flash-lite`
+- API の仕様（認証・リクエストとレスポンスの形）：`x-goog-api-key` ヘッダーで認証。リクエストは `contents` の `role`（`user` / `model`）と `parts[].text`。回答は `candidates[0].content.parts[0].text`、終了理由は `finishReason`、トークン数は `usageMetadata`
+- API キーの渡し方：Codespaces の `GEMINI_API_KEY` を AWS Secrets Manager の `simplechat/gemini-api-key` に保存。Lambda 実行ロールにはそのシークレットだけの `secretsmanager:GetSecretValue` を付与し、Lambda 起動後に読み込む。キーの値は Terraform state に渡さない
+- 観測した失敗と、その原因・修正の根拠：最小リクエスト、Lambda ともに失敗なし。最小リクエストは HTTP 200、Lambda は `statusCode=200`・`success=true`。API エラーがなかったため修正なし
+- 動作の結果（Lambda のログなど）：`Using model: gemini-3.5-flash-lite`。桃太郎の質問に回答し、`usageMetadata` は入力9・出力38・合計47トークン。Lambda の `REPORT` は実行時間 10,220.89 ms、初期化 349.52 ms、最大メモリ 91 MB
+- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：復元 plan は `Plan: 0 to add, 2 to change, 1 to destroy.`、apply は `0 added, 2 changed, 1 destroyed`。Gemini 用権限を削除し、`model_id` を Nova Lite に戻した。ログは `Using model: us.amazon.nova-lite-v1:0`、応答成功（既存設定 `maxTokens=16` により `stopReason=max_tokens`）
 
 ### 発展2 の記録
 
@@ -138,6 +138,7 @@ Bedrock response: {"output": {"message": {"content": [{"text": "私はさまざ�
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+- 片付けの状況：済
+- `terraform destroy` の最後の行：Apply complete! Resources: 0 added, 0 changed, 37 destroyed.（保存した destroy plan を apply）
+- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：バケット simplechat-tfstate-<ACCOUNT_ID>-us-east-1 を削除しました。
+- 発展1で作成した Secrets Manager のシークレットも削除済み
