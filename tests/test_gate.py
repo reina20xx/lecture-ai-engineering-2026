@@ -6,6 +6,7 @@ FunctionModel は、決めたとおりに応答する偽モデル。1回目は�
 
 import json
 
+import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
 
@@ -41,6 +42,30 @@ def test_case_passes_with_citation(monkeypatch):
     assert r["passed"]
     assert r["searches"] == 1 and r["requests"] == 2
     assert r["retrieved"] == [(2, 52)]
+
+
+@pytest.mark.parametrize(
+    ("answer", "retrieved", "expected"),
+    [
+        ("第2回・PDF p.52", {(2, 52)}, True),
+        ("第2回・PDF p.99", {(2, 52)}, False),
+        ("第2回・PDF p.51, p.52", {(2, 51), (2, 52)}, True),
+        ("第2回・PDF p.52、p.99", {(2, 52), (3, 99)}, False),
+        ("第2回・PDF p.52、第3回・PDF p.12", {(2, 52), (3, 12)}, True),
+        ("出典なし", {(2, 52)}, False),
+    ],
+)
+def test_cited_pages_must_all_be_retrieved(answer, retrieved, expected):
+    checks = gate.check_answer(answer, ["search_materials"], [], 2, retrieved)
+    assert checks["cited_pages_retrieved"] is expected
+
+
+def test_case_fails_when_a_cited_page_was_not_retrieved(monkeypatch):
+    monkeypatch.setattr("app.retrieval.search", lambda *args, **kwargs: [HIT])
+    model = fake_model("元の重みは固定します（第2回・PDF p.52, p.99）")
+    result = gate.run_case(agent_module.agent, CASE, model)
+    assert not result["passed"]
+    assert [rule for rule, passed in result["checks"].items() if not passed] == ["cited_pages_retrieved"]
 
 
 def test_case_result_can_be_saved_as_json(monkeypatch):
